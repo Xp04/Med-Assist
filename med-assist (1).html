@@ -1,0 +1,1227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Med-Assist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout concept: a phone (the patient's view) next to a pharmacist console (the pharmacy's view).
+   Palette comes from the pharmacy counter: Rx green for actions, pill-bottle amber for anything that needs a second look. */
+:root{
+  --bg:#E8EEEB; --panel:#F6F9F7; --card:#FFFFFF; --ink:#12201B; --muted:#56675F; --line:#D2DBD6;
+  --rx:#0A6B4F; --rx-ink:#FFFFFF; --rx-soft:#DAEEE5;
+  --amber:#B8620A; --amber-soft:#FBE8CC; --amber-ink:#5A2F03;
+  --bad:#B3261E; --bad-soft:#F9DDDA;
+  --ok:#1D7A45; --ok-soft:#DCF0E3;
+  --bubble-bot:#EAF0ED; --bezel:#0F1513; --scrim:rgba(6,14,11,.55);
+  --shadow:0 34px 60px -34px rgba(10,30,22,.55);
+  --f-display:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;
+  --f-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0A110F; --panel:#111A17; --card:#182420; --ink:#E5EFEA; --muted:#93A69D; --line:#263530;
+    --rx:#43C197; --rx-ink:#04241B; --rx-soft:#15342A;
+    --amber:#F0A24A; --amber-soft:#3A2913; --amber-ink:#FBE4C0;
+    --bad:#FF8F85; --bad-soft:#3D1E1B;
+    --ok:#6FD39A; --ok-soft:#173424;
+    --bubble-bot:#1C2924; --bezel:#050908; --scrim:rgba(0,0,0,.6);
+    --shadow:0 34px 60px -34px rgba(0,0,0,.8);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+:focus-visible{outline:2px solid var(--rx);outline-offset:2px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+.mono{font-family:var(--f-mono)}
+.eyebrow{font:500 11px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* ---------- stage ---------- */
+.stage{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:28px;padding:24px 16px}
+.stage > *{min-width:0}
+@media (min-width:1040px){
+  .stage{grid-template-columns:auto minmax(0,1fr);justify-items:stretch;align-items:start;max-width:1440px;margin:0 auto;padding:28px 36px;gap:40px}
+  .phone-col{position:sticky;top:28px}
+}
+.phone-col{display:grid;gap:12px;justify-items:center}
+.caption{margin:0;text-align:center}
+
+/* ---------- phone ---------- */
+.phone{width:min(100%,392px);height:min(840px,calc(100dvh - 76px));min-height:640px;background:var(--panel);
+  border:9px solid var(--bezel);border-radius:48px;box-shadow:var(--shadow);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.app-head{padding:16px 16px 10px;display:grid;gap:8px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{display:flex;align-items:center;gap:9px}
+.logo{width:28px;height:12px;border-radius:99px;background:linear-gradient(90deg,var(--rx) 50%,var(--amber) 50%);transform:rotate(-32deg);flex:none}
+.brand h1{font-size:20px;line-height:1}
+.link-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip-select{appearance:none;-webkit-appearance:none;background:var(--rx-soft);color:var(--rx);border:0;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:600;max-width:100%}
+.link-row .who{font-size:12px;color:var(--muted)}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;flex:none}
+.icon-btn svg,.tab svg,.mic svg{display:block}
+.icon-btn.sm{width:34px;height:34px}
+.icon-btn[aria-pressed="true"]{background:var(--amber-soft);border-color:var(--amber);color:var(--amber)}
+
+.views{position:relative;flex:1;min-height:0}
+.view{position:absolute;inset:0;overflow-y:auto;padding:14px 14px 18px;display:flex;flex-direction:column;gap:10px}
+.view[hidden]{display:none}
+#viewAssistant{padding:0}
+
+/* chat */
+.log{flex:1;min-height:0;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.msg{display:flex;flex-direction:column;gap:6px;max-width:90%}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.bot{align-self:flex-start;align-items:flex-start}
+.who-tag{font:500 10px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
+.bubble{padding:10px 13px;border-radius:18px;overflow-wrap:anywhere}
+.msg.user .bubble{background:var(--rx);color:var(--rx-ink);border-bottom-right-radius:6px}
+.msg.bot .bubble{background:var(--bubble-bot);border-bottom-left-radius:6px}
+.bubble p{margin:0}
+.bubble p + p{margin-top:6px}
+.rows{display:grid;gap:6px;margin-top:8px}
+.row-head{font:500 10.5px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start}
+.row .t{font-weight:600}
+.row .t.struck{text-decoration:line-through;color:var(--muted)}
+.row .s{grid-column:1;color:var(--muted);font-size:13px}
+.row .tag{grid-column:2;grid-row:1 / span 2;align-self:center}
+.tag{display:inline-block;font:500 10.5px/1 var(--f-mono);letter-spacing:.04em;text-transform:uppercase;padding:5px 8px;border-radius:99px;background:var(--rx-soft);color:var(--rx);white-space:nowrap}
+.tag.warn{background:var(--amber-soft);color:var(--amber-ink)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.plain{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.act{border:1px solid var(--rx);background:transparent;color:var(--rx);border-radius:99px;padding:7px 13px;font-weight:600;font-size:13.5px}
+.act.primary{background:var(--rx);color:var(--rx-ink)}
+.act.warn{border-color:var(--amber);color:var(--amber)}
+.act:disabled{opacity:.45}
+.typing{display:flex;gap:4px;padding:12px 14px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.5;animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:13px}
+.composer{display:flex;gap:8px;align-items:center;padding:8px 12px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.composer input{flex:1;min-width:0;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);padding:0 16px}
+.composer input::placeholder{color:var(--muted)}
+.mic{width:52px;height:52px;border-radius:50%;border:0;background:var(--rx);color:var(--rx-ink);display:grid;place-items:center;flex:none;position:relative}
+.mic.on{background:var(--amber);color:#1b1000}
+.mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--amber);animation:ring 1.2s ease-out infinite}
+@keyframes ring{from{transform:scale(.85);opacity:.9}to{transform:scale(1.3);opacity:0}}
+.hint{font-size:11.5px;color:var(--muted);padding:0 16px 8px;margin:0}
+
+/* tab bar */
+.tabbar{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--panel);padding-bottom:6px}
+.tab{background:none;border:0;padding:9px 2px 6px;display:grid;justify-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);position:relative}
+.tab[aria-selected="true"]{color:var(--rx)}
+.tab .dot{position:absolute;top:7px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:var(--amber);border:2px solid var(--panel)}
+
+/* cards in phone views */
+.sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:2px}
+.sec h2{font-size:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+.card .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.card .name{font:700 17px/1.2 var(--f-display)}
+.card .name small{font:500 13px var(--f-mono);color:var(--muted);margin-left:4px}
+.card .sig{color:var(--muted);font-size:13.5px}
+.card .meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font:400 11.5px var(--f-mono);color:var(--muted)}
+.card .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card.flag{border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink)}
+.card.flag .sig,.card.flag .meta{color:var(--amber-ink)}
+.swap{display:grid;gap:2px}
+.swap .old{text-decoration:line-through;opacity:.75}
+.note{font-size:12px;color:var(--muted);margin:2px 2px 0}
+.empty{border:1px dashed var(--line);border-radius:16px;padding:18px;text-align:center;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:2px}
+.steps span{font:500 10px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);display:grid;gap:5px}
+.steps span::before{content:"";height:5px;border-radius:3px;background:var(--line)}
+.steps span.done::before{background:var(--rx)}
+.steps span.done{color:var(--ink)}
+.steps span.now::before{background:var(--amber)}
+
+/* profile */
+.me{display:flex;align-items:center;gap:14px;padding:4px 2px 6px}
+.avatar{width:56px;height:56px;border-radius:50%;background:var(--rx);color:var(--rx-ink);display:grid;place-items:center;font:700 21px var(--f-display);flex:none}
+.me h2{font-size:21px;overflow-wrap:anywhere}
+.me p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.field{display:grid;gap:4px}
+.field label{font:500 10.5px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.field input{height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 12px;min-width:0;width:100%}
+.field input[readonly]{color:var(--muted)}
+.card h3{font-size:16px}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.toggle input{width:20px;height:20px;accent-color:var(--rx);flex:none}
+.plist{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;display:grid;gap:2px}
+.kv2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13.5px}
+.kv2 dt{color:var(--muted)}.kv2 dd{margin:0;font-family:var(--f-mono);font-size:12.5px;overflow-wrap:anywhere}
+
+/* sheet + toast */
+.sheet{position:absolute;inset:0;background:var(--scrim);z-index:20;display:flex;align-items:flex-end}
+.sheet[hidden]{display:none}
+.sheet-card{width:100%;max-height:94%;overflow-y:auto;background:var(--panel);border-radius:26px 26px 0 0;padding:16px 16px 20px;display:grid;gap:12px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sheet-head h2{font-size:19px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 14px;font-weight:600;display:flex;align-items:center;gap:10px;justify-content:center}
+.btn.primary{background:var(--rx);color:var(--rx-ink);border-color:var(--rx)}
+.btn.warn{background:var(--amber);color:#1b1000;border-color:var(--amber)}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sample{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:8px 6px;display:grid;gap:4px;justify-items:center;font-size:11.5px;text-align:center}
+.sample svg{width:62px;height:auto}
+.preview{position:relative;border-radius:16px;overflow:hidden;background:#1a1d1c;min-height:200px;display:grid;place-items:center}
+.preview img,.preview video,.preview svg{display:block;max-width:100%;max-height:260px;width:auto;height:auto}
+.preview video{width:100%;max-height:300px;object-fit:cover}
+.scanline{position:absolute;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--amber),transparent);box-shadow:0 0 14px var(--amber);animation:scan 1.6s ease-in-out infinite alternate}
+@keyframes scan{from{top:6%}to{top:94%}}
+.status{font:500 12.5px var(--f-mono);color:var(--muted);text-align:center}
+.found{display:grid;gap:8px}
+.found .big{font:700 20px/1.2 var(--f-display)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--f-mono);font-size:12.5px}
+.toast{position:absolute;left:12px;right:12px;top:12px;z-index:30;background:var(--ink);color:var(--bg);border-radius:16px;padding:11px 14px;font-size:13.5px;font-weight:500;transform:translateY(-160%);transition:transform .25s ease;pointer-events:none}
+.toast.show{transform:none}
+
+/* ---------- pharmacist console ---------- */
+.console{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;display:grid;gap:22px;min-width:0}
+.c-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.c-head h2{font-size:26px}
+.live{display:inline-flex;align-items:center;gap:7px;font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--ok)}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.patient{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.patient div{display:grid;gap:3px;min-width:0}
+.patient b{font-weight:600;overflow-wrap:anywhere}
+.c-sec{display:grid;gap:10px}
+.c-sec > header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.c-sec h3{font-size:18px}
+.queue{display:grid;gap:10px}
+.req{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px}
+.req.new{border-color:var(--amber);box-shadow:0 0 0 3px var(--amber-soft)}
+.req .thumb{grid-row:1 / span 4;width:64px;height:84px;border-radius:10px;overflow:hidden;background:#1a1d1c;display:grid;place-items:center}
+.req .thumb img{max-width:100%;max-height:100%;display:block}
+.req.nothumb{grid-template-columns:minmax(0,1fr)}
+.req .l1{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.req .nm{font:700 18px/1.2 var(--f-display)}
+.req .tags{display:flex;gap:6px;flex-wrap:wrap}
+.req .l2{font:400 12px var(--f-mono);color:var(--muted)}
+.req .quote{font-size:13.5px;color:var(--ink);background:var(--bubble-bot);border-radius:10px;padding:7px 10px}
+.req .l4{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.req .stt{font-weight:600}
+.small-btn{border:1px solid var(--rx);background:var(--rx);color:var(--rx-ink);border-radius:10px;padding:8px 13px;font-weight:600;font-size:13.5px}
+.small-btn.ghost{background:transparent;color:var(--rx)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:13.5px}
+th{text-align:left;font:500 10.5px var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num,th.num{font-variant-numeric:tabular-nums}
+tr.old td{background:var(--amber-soft);color:var(--amber-ink)}
+.c-user{display:grid;justify-items:end;gap:6px}
+.c-name{font:500 12.5px var(--f-mono);color:var(--muted)}
+.reply{display:grid;gap:8px}
+.reply textarea{width:100%;min-width:0;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;resize:vertical;font:inherit;color:inherit;min-height:76px}
+.reply textarea::placeholder{color:var(--muted)}
+.req .quote.answer{background:var(--rx-soft);color:var(--ink)}
+.c-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:14px}
+.c-foot p{margin:0;font-size:12.5px;color:var(--muted);max-width:60ch}
+
+@media (max-width:440px){
+  .phone{border-width:0;border-radius:0;height:calc(100dvh - 28px);min-height:560px}
+  .console{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .scanline{top:50%}
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="phone-col" aria-label="Patient phone app">
+    <div class="phone" id="phone">
+      <header class="app-head">
+        <div class="brand-row">
+          <div class="brand"><span class="logo" aria-hidden="true"></span><h1>Med-Assist</h1></div>
+          <button class="icon-btn sm" id="muteBtn" aria-pressed="false" aria-label="Mute spoken replies" title="Spoken replies on">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6" id="muteWave"/></svg>
+          </button>
+        </div>
+        <div class="link-row">
+          <span class="who">Linked to</span>
+          <select class="chip-select" id="pharmSel" aria-label="Linked pharmacy">
+            <option value="heb">HEB Pharmacy</option>
+            <option value="wag">Walgreens</option>
+          </select>
+          <span class="who mono" id="acct">Demo Helen</span>
+        </div>
+      </header>
+
+      <div class="views">
+        <section class="view" id="viewAssistant" aria-label="Assistant">
+          <div class="log" id="log" role="log" aria-live="polite"></div>
+          <div class="chips" id="chips"></div>
+          <p class="hint" id="hint">Tap the mic and say "Hey Med-Assist…", or type.</p>
+          <form class="composer" id="composer" autocomplete="off">
+            <button type="button" class="icon-btn" id="scanBtn" aria-label="Scan a pill bottle" title="Scan a pill bottle">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            </button>
+            <input id="msg" type="text" placeholder="Ask about your meds" aria-label="Message">
+            <button type="button" class="mic" id="micBtn" aria-label="Talk to Med-Assist" title="Talk to Med-Assist">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+          </form>
+        </section>
+        <section class="view" id="viewMeds" aria-label="My meds" hidden></section>
+        <section class="view" id="viewRefills" aria-label="Refills" hidden></section>
+        <section class="view" id="viewProfile" aria-label="Profile" hidden></section>
+      </div>
+
+      <nav class="tabbar" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" data-tab="assistant" aria-selected="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Assistant<span class="dot" id="asstDot" hidden></span>
+        </button>
+        <button class="tab" role="tab" data-tab="meds" aria-selected="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-40 12 12)"/><path d="M12 6.5v11" transform="rotate(-40 12 12)"/></svg>My meds
+        </button>
+        <button class="tab" role="tab" data-tab="refills" aria-selected="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>Refills<span class="dot" id="refillDot" hidden></span>
+        </button>
+        <button class="tab" role="tab" data-tab="profile" aria-selected="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/></svg>Profile
+        </button>
+      </nav>
+
+      <div class="sheet" id="sheet" hidden>
+        <div class="sheet-card" id="sheetCard">
+          <div class="sheet-head"><h2 id="sheetTitle">Scan a pill bottle</h2><button class="act" id="sheetClose" type="button">Close</button></div>
+          <div id="sheetBody"></div>
+        </div>
+      </div>
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+    <p class="caption eyebrow">Patient view · demo account with made-up data</p>
+  </section>
+
+  <section class="console" id="console" aria-label="Pharmacist console">
+    <div class="c-head">
+      <div>
+        <div class="eyebrow" id="cStore">HEB Pharmacy · Store #214</div>
+        <h2>Pharmacist console</h2>
+      </div>
+      <div class="c-user"><span class="live">Connected to Med-Assist</span><span class="c-name" id="cUser"></span></div>
+    </div>
+    <div class="patient" id="patientCard"></div>
+    <div class="c-sec">
+      <header><h3>Refill queue</h3><span class="eyebrow" id="queueCount"></span></header>
+      <div class="queue" id="queue"></div>
+    </div>
+    <div class="c-sec">
+      <header><h3>Patient questions</h3><span class="eyebrow">Sent from the assistant</span></header>
+      <div class="queue" id="questions"></div>
+    </div>
+    <div class="c-sec">
+      <header><h3>Medication profile</h3><span class="eyebrow">What the pharmacist sees</span></header>
+      <div class="tablewrap"><table id="profile"></table></div>
+    </div>
+    <div class="c-foot">
+      <p>Demo only. All patient data is made up, and no real pharmacy is connected. A real version would need HIPAA-compliant storage and a secure link to the pharmacy system. Changes are saved in this browser until you reset the demo.</p>
+      <button class="small-btn ghost" id="resetBtn" type="button">Reset demo</button>
+    </div>
+  </section>
+</div>
+
+<!-- ======================= ENGINE (pure logic, no DOM) ======================= -->
+<script id="engine">
+(function(root){
+'use strict';
+const DAY = 86400000;
+const PATIENT = {name:'Demo Helen', first:'Demo', dob:'Apr 12, 1958', phone:'(956) 555-0119', allergy:'Penicillin', prescriber:'Dr. Somebody Important'};
+const PHARMACIST = {name:'Kimberly Doe'};
+const PHARMACIES = {
+  heb:{id:'heb', name:'HEB Pharmacy', store:'Store #214', phone:'(956) 555-0142'},
+  wag:{id:'wag', name:'Walgreens', store:'Store #8830', phone:'(956) 555-0187'}
+};
+const STATUS = {new:'Requested', waiting_md:'Waiting on Dr. Somebody Important', filling:'Being filled', ready:'Ready for pickup', picked:'Picked up'};
+
+function buildMeds(now){
+  const d = n => new Date(now.getTime() - n*DAY);
+  return [
+    {id:'levo', name:'Levothyroxine', strength:'50 mcg', brand:['synthroid','levoxyl'], status:'active',
+      sig:'Take 1 tablet by mouth every morning on an empty stomach, 30 minutes before breakfast.',
+      labelSig:['TAKE 1 TABLET BY','MOUTH EVERY MORNING','ON EMPTY STOMACH'],
+      times:['morning'], timeNote:{morning:'Empty stomach, 30 min before breakfast'}, perDay:1, qty:30, rx:'4471802', refills:3, lastFill:d(18)},
+    {id:'lisi', name:'Lisinopril', strength:'10 mg', brand:['zestril','prinivil'], status:'active',
+      sig:'Take 1 tablet by mouth once daily in the morning.',
+      labelSig:['TAKE 1 TABLET BY','MOUTH ONCE DAILY','IN THE MORNING'],
+      times:['morning'], timeNote:{morning:'1 tablet, once daily'}, perDay:1, qty:30, rx:'4471820', refills:2, lastFill:d(12)},
+    {id:'metf', name:'Metformin', strength:'500 mg', brand:['glucophage'], status:'active',
+      sig:'Take 1 tablet by mouth twice daily with breakfast and dinner.',
+      labelSig:['TAKE 1 TABLET BY','MOUTH TWICE DAILY','WITH MEALS'],
+      times:['morning','evening'], timeNote:{morning:'With breakfast', evening:'With dinner'}, perDay:2, qty:60, rx:'4471833', refills:0, lastFill:d(24)},
+    {id:'ator20', name:'Atorvastatin', strength:'20 mg', brand:['lipitor'], status:'active', since:d(15),
+      sig:'Take 1 tablet by mouth once daily in the evening.',
+      labelSig:['TAKE 1 TABLET BY','MOUTH ONCE DAILY','IN THE EVENING'],
+      times:['evening'], timeNote:{evening:'1 tablet, once daily'}, perDay:1, qty:30, rx:'4492107', refills:5, lastFill:d(13)},
+    {id:'ator10', name:'Atorvastatin', strength:'10 mg', brand:['lipitor'], status:'discontinued', replacedBy:'ator20', changedOn:d(15),
+      reason:'Dose increased by Dr. Somebody Important',
+      sig:'Take 1 tablet by mouth once daily in the evening.',
+      labelSig:['TAKE 1 TABLET BY','MOUTH ONCE DAILY','IN THE EVENING'],
+      times:['evening'], timeNote:{evening:'1 tablet, once daily'}, perDay:1, qty:30, rx:'4388846', refills:1, lastFill:d(41)}
+  ];
+}
+
+/* ---------- helpers ---------- */
+const fmtDate = d => d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const medLabel = m => m.name+' '+m.strength;
+const sayLabel = m => m.name+' '+m.strength.replace(/ mcg$/,' micrograms').replace(/ mg$/,' milligrams');
+const plural = (n,w) => n+' '+w+(n===1?'':'s');
+function joinList(a){ if(a.length<2) return a.join(''); return a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
+function daysLeft(m, now){ return Math.max(0, Math.floor(m.qty/m.perDay - (now - m.lastFill)/DAY)); }
+function norm(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim(); }
+function lev(a,b){
+  const m=a.length,n=b.length; if(!m) return n; if(!n) return m;
+  let prev=Array.from({length:n+1},(_,i)=>i);
+  for(let i=1;i<=m;i++){
+    const cur=[i];
+    for(let j=1;j<=n;j++) cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[n];
+}
+function tokenMatches(tok, word){
+  if(tok===word) return true;
+  if(tok.length<5||word.length<5) return false;
+  if(tok.length>=7 && (tok.includes(word)||word.includes(tok))) return true;
+  const th=Math.max(1,Math.floor(word.length*0.22));
+  return Math.abs(tok.length-word.length)<=th && lev(tok,word)<=th;
+}
+function stripWake(raw){
+  return String(raw||'').replace(/^\s*(hey|hi|hello|ok|okay)?[\s,]*(med[\s-]*assist(ant)?|meds?[\s-]*assist(ant)?|medicine[\s-]*assist(ant)?|metasis|medasist)\b[\s,.:!?-]*/i,'').trim();
+}
+
+/* find which meds a piece of text names. One med per drug name (generic or brand). */
+function findMedGroups(text, meds){
+  const t=norm(text); const toks=t.split(' ').filter(Boolean);
+  const cands=new Set(toks); for(let i=0;i<toks.length-1;i++) cands.add(toks[i]+toks[i+1]);
+  const groups=new Map();
+  meds.forEach(m=>{ const k=m.name.toLowerCase(); if(!groups.has(k)) groups.set(k,{key:k,names:[k,...(m.brand||[])],meds:[]}); groups.get(k).meds.push(m); });
+  const out=[];
+  groups.forEach(g=>{ for(const c of cands){ if(g.names.some(n=>tokenMatches(c,n))){ out.push(g); break; } } });
+  return out;
+}
+function pickFromGroup(g, text){
+  const nums=(norm(text).match(/\b\d+(?:\.\d+)?\b/g)||[]).map(Number);
+  const byNum=g.meds.filter(m=>nums.includes(parseFloat(m.strength)));
+  if(byNum.length) return byNum[0];
+  return g.meds.find(m=>m.status==='active')||g.meds[0];
+}
+function findMeds(text, meds){ return findMedGroups(text,meds).map(g=>pickFromGroup(g,text)); }
+
+/* match text read off a bottle label */
+function matchLabel(text, meds){
+  const rxs=String(text).match(/\b\d{7}\b/g)||[];
+  const byRx=meds.find(m=>rxs.includes(m.rx));
+  if(byRx) return {med:byRx, via:'Rx number'};
+  const groups=findMedGroups(text,meds);
+  if(!groups.length) return null;
+  const g=groups[0];
+  const seen=[...norm(text).matchAll(/(\d+(?:\.\d+)?) ?(mg|mcg|ug)\b/g)].map(x=>parseFloat(x[1]));
+  const byStr=g.meds.find(m=>seen.includes(parseFloat(m.strength)));
+  if(byStr) return {med:byStr, via:'Name and strength', strengthSeen:seen[0]};
+  return {med:g.meds.find(m=>m.status==='active')||g.meds[0], via:'Name only', strengthSeen:seen[0]};
+}
+function labelLines(m, pharmName, now){
+  const f=m.lastFill;
+  return {pharm:pharmName.toUpperCase(), patient:PATIENT.name.toUpperCase(), drug:m.name.toUpperCase(), strength:m.strength.toUpperCase(), sig:m.labelSig,
+    rx:'RX '+m.rx, qty:'QTY '+m.qty, refills:'REFILLS: '+m.refills, date:'FILLED '+String(f.getMonth()+1).padStart(2,'0')+'/'+String(f.getDate()).padStart(2,'0')+'/'+String(f.getFullYear()).slice(2)};
+}
+function labelText(m, pharmName, now){
+  const L=labelLines(m,pharmName,now);
+  return [L.pharm,L.patient,L.drug,L.strength,...L.sig,L.rx,L.qty,L.refills,L.date].join(' ');
+}
+
+/* ---------- intent patterns (all tested against normalised text) ---------- */
+const P = {
+  yes:/^(yes|yeah|yep|yup|sure|ok|okay|confirm|please do|do it|go ahead|correct|that s right|thats right|send it|request it)\b/,
+  no:/^(no|nope|nah|cancel|never ?mind|dont|don t|do not|stop|not right|wrong)\b/,
+  refill:/refill|renew|re fill|running low|running out|ran out|out of(?! date)|need more|order more|reorder|more of my/,
+  status:/\b(status|ready|pick ?up|picked up)\b/,
+  scope:[
+    /interact|combin|\bmix\b|together|along with|same time|alcohol|\bdrink/,
+    /\b(ibuprofen|advil|motrin|tylenol|acetaminophen|aspirin|aleve|naproxen|benadryl|otc|over the counter|supplements?|vitamins?|herbal|tums|antacids?|grapefruit)\b/,
+    /side effects?|reaction|rash|dizz|nausea|headache|symptom|\bpain|swelling|allerg|pregnan|breastfeed|nursing/,
+    /\b(miss(ed)?|forgot|skip(ped)?|double|extra|crush|split|stop taking|quit)\b/,
+    /what (is|s|are|does) \w+ (for|used for|do|does)\b|what does \w+ do|used for|why (do|am) i (take|taking)/,
+    /overdose|safe to|ok to|okay to|is it safe|can i (take|have|drink|eat|use)|should i|is it ok/,
+    /\b(price|cost|insurance|copay|cheaper|coupon)\b|how much (is|does)/,
+    /diagnos|\bcure\b|\btreat|condition|disease/
+  ],
+  changes:/chang|updat|new med|outdated|out of date|old (bottle|med|one|dose)|discontinu|replac|different|switch|stopped|current/,
+  today:/today|\btake\b|taking|schedule|this morning|tonight|this evening|morning|evening|night|afternoon|right now|next dose|what (meds|medications?|medicine|pills)|my (meds|medications|pills)/,
+  info:/dose|dosage|how much|how many|direction|instruction|when|what time|refills? (left|remaining)|last fill|filled|how long|supply|days left|prescri/,
+  supply:/supply|days left|how long will|last me|how many (pills|tablets|days).*left/,
+  pharm:/pharmacy|pharmacist|\bstore\b|phone|number|address|hours/,
+  greet:/^(hi|hello|hey|yo|good morning|good afternoon|good evening)$/,
+  thanks:/thank|thanks|appreciate/,
+  help:/what can you do|\bhelp\b|how do you work|what do you do/
+};
+
+const R = o => Object.assign({text:'',say:'',rows:[],actions:[],ctx:{},commit:null,flag:null},o);
+const yesNo = [{label:'Yes, send it', text:'Yes', primary:true},{label:'Cancel', text:'No'}];
+
+function openReq(m, env){ return env.requests.find(r=>r.medId===m.id && r.status!=='picked'); }
+function schedule(env, period){
+  const act=env.meds.filter(m=>m.status==='active');
+  const periods=period?[period]:['morning','evening'];
+  const rows=[]; const spoken=[];
+  periods.forEach(p=>{
+    const list=act.filter(m=>m.times.includes(p));
+    if(!list.length) return;
+    rows.push({kind:'head',label:p==='morning'?'Morning':'Evening'});
+    list.forEach(m=>rows.push({title:medLabel(m),sub:m.timeNote[p]}));
+    spoken.push((p==='morning'?'In the morning, ':'In the evening, ')+joinList(list.map(m=>sayLabel(m)+', '+m.timeNote[p].toLowerCase()))+'.');
+  });
+  return {rows,spoken};
+}
+function changedMeds(env){ return env.meds.filter(m=>m.status!=='active' && m.replacedBy); }
+function outdatedReply(m, env, quote){
+  const nw=env.meds.find(x=>x.id===m.replacedBy);
+  const when=fmtDate(m.changedOn);
+  const text=medLabel(m)+' is out of date. On '+when+', '+PATIENT.prescriber+' replaced it with '+medLabel(nw)+'. Your current prescription is '+medLabel(nw)+'. If you are unsure what to do with the old bottle, please ask your pharmacist.';
+  const say=sayLabel(m)+' is out of date. On '+when+', '+PATIENT.prescriber+' replaced it with '+sayLabel(nw)+'. If you are unsure what to do with the old bottle, please ask your pharmacist.';
+  return R({text,say,flag:'outdated',
+    rows:[{title:medLabel(m),sub:'Replaced '+when,tag:'Out of date',tone:'warn',struck:true},{title:medLabel(nw),sub:nw.sig,tag:'Current',tone:'ok'}],
+    actions:[{label:'Refill '+medLabel(nw),text:'Refill my '+nw.name+' '+nw.strength,primary:true}]});
+}
+function refillFlow(m, env, quote, prefix){
+  const pre=prefix?prefix+' ':'';
+  if(m.status!=='active'){ const o=outdatedReply(m, env, quote); o.text=pre+o.text; o.say=pre+o.say; o.actions=o.actions.map(a=>Object.assign({},a)); return o; }
+  const open=openReq(m, env);
+  if(open){
+    const t='You already have an open '+(open.kind==='renewal'?'renewal':'refill')+' request for '+medLabel(m)+': '+STATUS[open.status].toLowerCase()+'. I will not send a duplicate.';
+    return R({text:pre+t,say:pre+t});
+  }
+  if(m.refills>0){
+    const t=medLabel(m)+' has '+plural(m.refills,'refill')+' left. I can send a refill request to '+env.pharmacy.name+' for pickup. Should I send it?';
+    return R({text:pre+t,say:pre+t,actions:yesNo,ctx:{pending:{type:'confirm',medId:m.id,kind:'refill',quote}}});
+  }
+  const t=medLabel(m)+' has no refills left. I can ask your pharmacist to contact '+PATIENT.prescriber+' for a renewal. Should I send that request?';
+  return R({text:pre+t,say:pre+t,actions:[{label:'Yes, request renewal',text:'Yes',primary:true},{label:'Cancel',text:'No'}],ctx:{pending:{type:'confirm',medId:m.id,kind:'renewal',quote}}});
+}
+function confirmed(pend, env){
+  const m=env.meds.find(x=>x.id===pend.medId);
+  const ph=env.pharmacy.name;
+  const t=pend.kind==='renewal'
+    ? 'Done. I sent a renewal request for '+medLabel(m)+' to '+ph+'. Your pharmacist will contact '+PATIENT.prescriber+', which can take longer than a regular refill. I will update you here.'
+    : 'Done. I sent a refill request for '+medLabel(m)+' to '+ph+'. I will tell you here when it is ready.';
+  return R({text:t,say:t.replace(medLabel(m),sayLabel(m)),commit:{type:'request',medId:m.id,kind:pend.kind,quote:pend.quote}});
+}
+function askWhich(env){
+  const act=env.meds.filter(m=>m.status==='active');
+  const low=act.slice().sort((a,b)=>daysLeft(a,env.now)-daysLeft(b,env.now))[0];
+  const t='Which medication do you need refilled? Your lowest supply is '+medLabel(low)+', with about '+plural(daysLeft(low,env.now),'day')+' left.';
+  return R({text:t,say:t,actions:act.map(m=>({label:medLabel(m),text:'Refill my '+m.name+' '+m.strength})),ctx:{pending:{type:'which'}}});
+}
+
+function respond(raw, ctx, env){
+  const text=stripWake(raw); const t=norm(text);
+  const pend=(ctx&&ctx.pending)||null;
+  if(!t){ const s='I am listening. Ask about your medications or a refill.'; return R({text:s,say:s}); }
+
+  if(pend && pend.type==='confirm'){
+    if(P.yes.test(t)) return confirmed(pend, env);
+    if(P.no.test(t)){ const s='Okay, I will not send that request.'; return R({text:s,say:s}); }
+  }
+  if(pend && pend.type==='which'){
+    const f=findMeds(text, env.meds);
+    if(f.length) return refillFlow(f[0], env, (pend.quote?pend.quote+'. ':'')+text);
+  }
+
+  const isRefill=P.refill.test(t) && !/how many refills?|refills? (left|remaining)/.test(t);
+  const named=findMeds(text, env.meds);
+
+  if(P.status.test(t) && !/interact|side effect/.test(t) && !named.length){
+    const open=env.requests.filter(r=>r.status!=='picked');
+    if(!open.length){ const s='You have no open refill requests right now.'; return R({text:s,say:s}); }
+    const rows=open.map(r=>{ const m=env.meds.find(x=>x.id===r.medId); return {title:medLabel(m),sub:(r.kind==='renewal'?'Renewal':'Refill'),tag:STATUS[r.status],tone:r.status==='ready'?'ok':''}; });
+    const say=joinList(open.map(r=>{ const m=env.meds.find(x=>x.id===r.medId); return sayLabel(m)+' is '+STATUS[r.status].toLowerCase(); }))+'.';
+    return R({text:'Here are your open requests.',say,rows});
+  }
+
+  if(!isRefill && P.scope.some(rx=>rx.test(t))){
+    const s='That is a question for your pharmacist. I can help with your medication list, schedule, changes, and refills, but I cannot give advice about combining medicines, side effects, or doses. You can also call '+env.pharmacy.name+' at '+env.pharmacy.phone+'.';
+    return R({text:s,say:s,flag:'scope',actions:[{label:'Send question to my pharmacist',type:'askPharmacist',question:text,primary:true}]});
+  }
+
+  if(isRefill){
+    if(named.length){
+      const mixed=P.scope.some(rx=>rx.test(t));
+      return refillFlow(named[0], env, text, mixed?'I can help with the refill, but questions about side effects or combining medicines are for your pharmacist.':'');
+    }
+    const m=t.match(/(?:refill|renew|reorder)\s+(?:on|for|of)?\s*(?:my|the|a|an)?\s*([a-z]{4,})/);
+    const stop=new Set(['medication','medications','medicine','medicines','prescription','prescriptions','meds','pills','please','that','this','them','mine','another','some','more','request','one']);
+    if(m && !stop.has(m[1])){
+      const s='I do not see "'+m[1]+'" on your account. Check the spelling, or ask your pharmacist.';
+      return R({text:s,say:s,actions:[{label:'Ask my pharmacist',type:'askPharmacist',question:text}]});
+    }
+    const w=askWhich(env); w.ctx.pending.quote=text; return w;
+  }
+
+  if(P.changes.test(t) && !/\btake\b/.test(t)){
+    if(named.length){
+      const m=named[0];
+      if(m.status!=='active') return outdatedReply(m, env, text);
+      const s=medLabel(m)+' is current. There are no changes to it.';
+      return R({text:s,say:sayLabel(m)+' is current. There are no changes to it.'});
+    }
+    const ch=changedMeds(env);
+    if(!ch.length){ const s='Your medication list is up to date. There are no recent changes.'; return R({text:s,say:s}); }
+    const r=outdatedReply(ch[0], env, text);
+    r.text='You have '+plural(ch.length,'change')+'. '+r.text; r.say='You have '+plural(ch.length,'change')+'. '+r.say; return r;
+  }
+
+  if(named.length && (P.info.test(t) || !P.today.test(t) || named.length)){
+    const m=named[0];
+    if(m.status!=='active') return outdatedReply(m, env, text);
+    const left=daysLeft(m, env.now);
+    let s;
+    if(/refills?/.test(t) && /left|remaining|have/.test(t)) s='You have '+plural(m.refills,'refill')+' left on '+medLabel(m)+'.';
+    else if(/how much|how many|dose|dosage|direction|instruction/.test(t)) s=medLabel(m)+': '+m.sig;
+    else if(/when|what time/.test(t)) s=medLabel(m)+': '+m.times.map(p=>p+' ('+m.timeNote[p].toLowerCase()+')').join(' and ')+'.';
+    else s=medLabel(m)+': '+m.sig+' '+plural(m.refills,'refill')+' left. Last filled '+fmtDate(m.lastFill)+', about '+plural(left,'day')+' of medication left.';
+    return R({text:s,say:s.replace(medLabel(m),sayLabel(m)),rows:[],actions:left<=7?[{label:'Refill '+medLabel(m),text:'Refill my '+m.name+' '+m.strength}]:[]});
+  }
+
+  if(P.supply.test(t)){
+    const act=env.meds.filter(m=>m.status==='active');
+    const rows=act.map(m=>{ const d=daysLeft(m,env.now); return {title:medLabel(m),sub:plural(m.refills,'refill')+' left',tag:'About '+plural(d,'day'),tone:d<=7?'warn':''}; });
+    const low=act.filter(m=>daysLeft(m,env.now)<=7);
+    const say=low.length?joinList(low.map(sayLabel))+(low.length===1?' is':' are')+' running low.':'None of your medications are running low.';
+    return R({text:'Here is your supply. '+say,say,rows});
+  }
+
+  if(P.today.test(t)){
+    const period=/morning|breakfast/.test(t)?'morning':/evening|night|tonight|dinner/.test(t)?'evening':null;
+    const s=schedule(env, period);
+    const rows=s.rows.slice();
+    const ch=changedMeds(env);
+    let say=s.spoken.join(' ');
+    if(ch.length && !period){
+      const nw=env.meds.find(x=>x.id===ch[0].replacedBy);
+      rows.push({kind:'head',label:'Heads up'});
+      rows.push({title:medLabel(ch[0])+' is out of date',sub:'Current: '+medLabel(nw),tag:'Changed',tone:'warn'});
+      say+=' One change to know about: '+sayLabel(ch[0])+' is out of date. Your current dose is '+sayLabel(nw)+'.';
+    }
+    return R({text:'Here is what you take '+(period?'in the '+period:'today')+', '+PATIENT.first+'.',say:period?say:'Today, '+say.charAt(0).toLowerCase()+say.slice(1),rows});
+  }
+
+  if(P.pharm.test(t)){
+    const s='You are linked to '+env.pharmacy.name+', '+env.pharmacy.store+'. Phone: '+env.pharmacy.phone+'. Your pharmacist can see your medication history.';
+    return R({text:s,say:'You are linked to '+env.pharmacy.name+'. Your pharmacist can see your medication history.',actions:[{label:'Send a question to my pharmacist',type:'askPharmacist',question:text||'Patient would like a call back.'}]});
+  }
+  if(P.greet.test(t)){ const s='Hi '+PATIENT.first+'. What would you like to know about your medications?'; return R({text:s,say:s}); }
+  if(P.thanks.test(t)){ const s='You are welcome. I am here if you need anything else.'; return R({text:s,say:s}); }
+  if(P.help.test(t)){
+    const s='I can tell you what to take today, point out medication changes, check your supply, and request refills. For anything else, like combining medicines or side effects, I will send you to your pharmacist.';
+    return R({text:s,say:s});
+  }
+  const s='I can help with your medication list, schedule, changes, and refills. For anything else, your pharmacist is the best person to ask.';
+  return R({text:s,say:s,flag:'scope',actions:[{label:'Send question to my pharmacist',type:'askPharmacist',question:text,primary:true}]});
+}
+
+const API={DAY,PATIENT,PHARMACIST,PHARMACIES,STATUS,buildMeds,respond,matchLabel,labelLines,labelText,stripWake,daysLeft,medLabel,sayLabel,fmtDate,plural,findMeds};
+if(typeof module!=='undefined' && module.exports) module.exports=API; else root.MedEngine=API;
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+
+<!-- ======================= APP (DOM) ======================= -->
+<script id="app">
+(function(){
+'use strict';
+const E=window.MedEngine;
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const n=document.createElement(tag); if(cls) n.className=cls; if(text!=null) n.textContent=text; return n;};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const fmtTime=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const fmtStamp=d=>d.toDateString()===new Date().toDateString()?fmtTime(d):E.fmtDate(d);
+const startedAt=new Date();
+const PATIENT_DEFAULT=Object.assign({},E.PATIENT);
+
+const state={drafts:{},pharmacyId:'heb',meds:[],requests:[],questions:[],ctx:{},muted:false,notify:true,tab:'assistant',nextId:1,scanToken:0,chat:[]};
+function pharm(){return E.PHARMACIES[state.pharmacyId];}
+function env(){return {now:new Date(),meds:state.meds,requests:state.requests,pharmacy:pharm(),patient:E.PATIENT};}
+function medById(id){return state.meds.find(m=>m.id===id);}
+
+function seed(){
+  state.meds=E.buildMeds(startedAt);
+  state.requests=[{id:state.nextId++,medId:'lisi',kind:'refill',status:'picked',created:new Date(startedAt-13*E.DAY),updated:new Date(startedAt-12*E.DAY),source:{type:'text',quote:'Refill my lisinopril'}}];
+  state.questions=[]; state.ctx={}; state.drafts={};
+}
+
+/* ---------- saving (browser localStorage) ---------- */
+/* Dates are stored as "how long ago", so a saved demo keeps the same supply levels and
+   timestamps when it is opened days later instead of every medication running out. */
+const STORE_KEY='medassist.demo.v1';
+let saveTimer=null;
+function serialize(level){
+  const snap={v:1,savedAt:Date.now(),patient:E.PATIENT,pharmacyId:state.pharmacyId,muted:state.muted,notify:state.notify,tab:state.tab,nextId:state.nextId,
+    meds:state.meds,requests:state.requests,questions:state.questions,drafts:state.drafts,ctx:state.ctx,chat:level>=2?state.chat.slice(-20):state.chat};
+  return JSON.stringify(snap,function(k,v){
+    const raw=this[k];
+    if(raw instanceof Date) return {$ago:snap.savedAt-raw.getTime()};
+    if(level>=1&&k==='img') return undefined;
+    return v;
+  });
+}
+function save(){
+  clearTimeout(saveTimer);
+  for(let level=0;level<=2;level++){
+    try{ localStorage.setItem(STORE_KEY,serialize(level)); return; }catch(e){}
+  }
+}
+function saveSoon(){ clearTimeout(saveTimer); saveTimer=setTimeout(save,400); }
+function load(){
+  let raw=null; try{ raw=localStorage.getItem(STORE_KEY); }catch(e){ return false; }
+  if(!raw) return false;
+  try{
+    const now=Date.now();
+    const d=JSON.parse(raw,(k,v)=>(v&&typeof v==='object'&&typeof v.$ago==='number')?new Date(now-v.$ago):v);
+    if(!d||d.v!==1||!Array.isArray(d.meds)||!d.meds.length||!d.patient||!d.patient.name) return false;
+    Object.assign(E.PATIENT,d.patient);
+    state.pharmacyId=E.PHARMACIES[d.pharmacyId]?d.pharmacyId:'heb';
+    state.muted=!!d.muted; state.notify=d.notify!==false;
+    state.tab=['assistant','meds','refills','profile'].includes(d.tab)?d.tab:'assistant';
+    state.nextId=d.nextId||1; state.meds=d.meds; state.requests=d.requests||[]; state.questions=d.questions||[];
+    state.drafts=d.drafts||{}; state.ctx=d.ctx||{}; state.chat=Array.isArray(d.chat)?d.chat:[];
+    return true;
+  }catch(e){ return false; }
+}
+window.addEventListener('pagehide',save);
+
+/* ---------- speech out ---------- */
+let voice=null;
+function pickVoice(){
+  if(!('speechSynthesis' in window)) return null;
+  const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
+  return vs.find(v=>/Google US English|Samantha|Jenny|Aria|Zira/i.test(v.name))||vs.find(v=>/en-US/i.test(v.lang))||vs[0]||null;
+}
+function speak(text){
+  if(state.muted||!text||!('speechSynthesis' in window)) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); voice=voice||pickVoice(); if(voice) u.voice=voice; u.rate=1; speechSynthesis.speak(u);}catch(e){}
+}
+if('speechSynthesis' in window) speechSynthesis.onvoiceschanged=()=>{voice=pickVoice();};
+
+/* ---------- toast ---------- */
+let toastTimer=null;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3600); }
+
+/* ---------- chat ---------- */
+function renderRows(rows){
+  const box=el('div','rows');
+  rows.forEach(r=>{
+    if(r.kind==='head'){ box.append(el('div','row-head',r.label)); return; }
+    const row=el('div','row');
+    row.append(el('div','t'+(r.struck?' struck':''),r.title));
+    if(r.sub) row.append(el('div','s',r.sub));
+    if(r.tag) row.append(el('span','tag '+(r.tone||''),r.tag));
+    box.append(row);
+  });
+  return box;
+}
+function renderMsg(role,o,rec,enabled){
+  const log=$('log'); const wrap=el('div','msg '+role);
+  if(o.who) wrap.append(el('div','who-tag',o.who));
+  const b=el('div','bubble');
+  String(o.text||'').split('\n').forEach(p=>{ if(p) b.append(el('p',null,p)); });
+  if(o.rows&&o.rows.length) b.append(renderRows(o.rows));
+  wrap.append(b);
+  if(o.actions&&o.actions.length){
+    const acts=el('div','acts');
+    o.actions.forEach(a=>{
+      const btn=el('button','act'+(a.primary?' primary':''),a.label); btn.type='button'; btn.disabled=!enabled;
+      btn.addEventListener('click',()=>{
+        acts.querySelectorAll('button').forEach(x=>x.disabled=true);
+        if(rec){ rec.done=true; save(); }
+        if(a.type==='askPharmacist') askPharmacist(a.question,true);
+        else handleUser(a.text,'chip');
+      });
+      acts.append(btn);
+    });
+    wrap.append(acts);
+  }
+  log.append(wrap); log.scrollTop=log.scrollHeight;
+  return wrap;
+}
+function addMsg(role,o){
+  const slim={who:o.who,text:o.text,rows:o.rows,actions:o.actions};
+  const rec={role,o:slim,done:false};
+  state.chat.push(rec); if(state.chat.length>80) state.chat.splice(0,state.chat.length-80);
+  const wrap=renderMsg(role,slim,rec,true); save();
+  return wrap;
+}
+function restoreChat(){
+  $('log').textContent='';
+  const last=state.chat.length-1;
+  state.chat.forEach((rec,i)=>renderMsg(rec.role,rec.o,rec,i===last&&!rec.done));
+}
+function showTyping(){ const w=el('div','msg bot'); const b=el('div','bubble typing'); b.append(el('i'),el('i'),el('i')); w.append(b); $('log').append(w); $('log').scrollTop=$('log').scrollHeight; return w; }
+
+async function handleUser(raw,via){
+  const t=String(raw||'').trim(); if(!t) return;
+  setTab('assistant');
+  addMsg('user',{text:t});
+  const typing=showTyping();
+  await sleep(380+Math.min(500,t.length*8));
+  typing.remove();
+  const res=E.respond(t,state.ctx,env());
+  state.ctx=res.ctx||{};
+  if(res.commit&&res.commit.type==='request'){
+    const m=medById(res.commit.medId);
+    createRequest(m,res.commit.kind,{type:via==='voice'?'voice':'text',quote:E.stripWake(res.commit.quote||t)||t});
+  }
+  addMsg('bot',res);
+  speak(res.say);
+}
+
+function askPharmacist(question,fromChat){
+  const q={id:state.nextId++,text:E.stripWake(question)||question,created:new Date(),state:'open'};
+  state.questions.unshift(q);
+  renderConsole();
+  const s='Sent to '+E.PHARMACIST.name+' at '+pharm().name+'. Their answer will show up here in this chat. For anything urgent, call '+pharm().phone+'.';
+  addMsg('bot',{text:s}); speak('Sent to your pharmacist. Their answer will show up here.');
+}
+
+/* ---------- refill requests ---------- */
+function createRequest(m,kind,source){
+  const r={id:state.nextId++,medId:m.id,kind,status:'new',created:new Date(),updated:new Date(),source};
+  state.requests.unshift(r);
+  renderAll();
+  toast((kind==='renewal'?'Renewal':'Refill')+' request sent for '+E.medLabel(m));
+  return r;
+}
+const NEXT={
+  refill:{new:['Start filling','filling'],filling:['Mark ready','ready'],ready:['Mark picked up','picked']},
+  renewal:{new:['Contact Dr. Somebody Important','waiting_md'],waiting_md:['Prescriber approved','filling'],filling:['Mark ready','ready'],ready:['Mark picked up','picked']}
+};
+function advance(id){
+  const r=state.requests.find(x=>x.id===id); if(!r) return;
+  const step=NEXT[r.kind][r.status]; if(!step) return;
+  r.status=step[1]; r.updated=new Date();
+  const m=medById(r.medId);
+  if(r.status==='ready'){ m.lastFill=new Date(); if(r.kind==='renewal') m.refills=5; else m.refills=Math.max(0,m.refills-1); }
+  renderAll();
+  const label=E.medLabel(m);
+  let msg=null;
+  if(r.status==='waiting_md') msg='Your pharmacist asked '+E.PATIENT.prescriber+' to renew '+label+'. I will update you when they hear back.';
+  if(r.status==='filling') msg=label+' is being filled at '+pharm().name+'.';
+  if(r.status==='ready') msg=label+' is ready for pickup at '+pharm().name+'.';
+  if(msg){
+    addMsg('bot',{who:pharm().name,text:msg});
+    if(state.notify){
+      toast(msg);
+      if(r.status==='ready') speak(E.sayLabel(m)+' is ready for pickup.');
+      if(state.tab!=='refills'){ $('refillDot').hidden=false; }
+    }
+  }
+}
+function sampleReply(){ return 'Hi '+E.PATIENT.first+', this is '+E.PHARMACIST.name+' at '+pharm().name+'. I looked at your question and your medication list. Please stop by the pharmacy counter today and I will go over it with you in person.'; }
+function sendAnswer(id,text){
+  const q=state.questions.find(x=>x.id===id); if(!q||q.state!=='open') return;
+  q.state='answered'; q.answer=text; q.answeredAt=new Date(); delete state.drafts[id];
+  renderConsole();
+  addMsg('bot',{who:E.PHARMACIST.name+' · '+pharm().name,text:'About your question: “'+q.text+'”\n'+text});
+  toast(E.PHARMACIST.name+' answered your question.');
+  speak('A message from your pharmacist, '+E.PHARMACIST.name+'. '+text);
+  if(state.tab!=='assistant') $('asstDot').hidden=false;
+}
+
+/* ---------- views ---------- */
+function setTab(name){
+  state.tab=name;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
+  $('viewAssistant').hidden=name!=='assistant'; $('viewMeds').hidden=name!=='meds'; $('viewRefills').hidden=name!=='refills'; $('viewProfile').hidden=name!=='profile';
+  if(name==='refills') $('refillDot').hidden=true;
+  if(name==='profile') renderProfile();
+  saveSoon();
+  if(name==='assistant'){ $('asstDot').hidden=true; const l=$('log'); l.scrollTop=l.scrollHeight; }
+}
+function sectionTitle(h,tag){ const s=el('div','sec'); s.append(el('h2',null,h)); if(tag) s.append(el('span','eyebrow',tag)); return s; }
+function renderMeds(){
+  const box=$('viewMeds'); box.textContent='';
+  const now=new Date();
+  const act=state.meds.filter(m=>m.status==='active');
+  box.append(sectionTitle('Your medications',act.length+' active'));
+  act.forEach(m=>{
+    const left=E.daysLeft(m,now);
+    const c=el('div','card');
+    const top=el('div','top'); const nm=el('div','name',m.name); nm.append(el('small',null,m.strength)); top.append(nm);
+    const tags=el('div','acts'); m.times.forEach(p=>tags.append(el('span','tag plain',p==='morning'?'AM':'PM'))); top.append(tags);
+    c.append(top,el('div','sig',m.sig));
+    const meta=el('div','meta'); meta.append(el('span',null,'Rx '+m.rx),el('span',null,E.plural(m.refills,'refill')+' left'),el('span',null,'Filled '+E.fmtDate(m.lastFill)));
+    c.append(meta);
+    const foot=el('div','foot');
+    foot.append(el('span','tag '+(left<=7?'warn':'ok'),left<=7?'Running low · '+left+'d':'About '+left+' days left'));
+    const b=el('button','act primary','Refill'); b.type='button'; b.addEventListener('click',()=>handleUser('Hey Med-Assist, I need a refill on '+m.name,'chip'));
+    foot.append(b); c.append(foot); box.append(c);
+  });
+  const ch=state.meds.filter(m=>m.status!=='active');
+  if(ch.length){
+    box.append(sectionTitle('Recently changed','Out of date'));
+    ch.forEach(m=>{
+      const nw=medById(m.replacedBy);
+      const c=el('div','card flag');
+      const sw=el('div','swap'); const o=el('div','name old',E.medLabel(m)); const n=el('div','name','Now: '+E.medLabel(nw)); sw.append(o,n);
+      c.append(sw,el('div','sig',m.reason+' on '+E.fmtDate(m.changedOn)+'. If you have the old bottle, check with your pharmacist.'));
+      const b=el('button','act primary','Refill '+E.medLabel(nw)); b.type='button'; b.addEventListener('click',()=>handleUser('Refill my '+nw.name+' '+nw.strength,'chip'));
+      c.append(b); box.append(c);
+    });
+  }
+  box.append(el('p','note','Your pharmacist can see this list.'));
+}
+const STEP_IDX={new:0,waiting_md:0,filling:1,ready:2,picked:3};
+function renderRefills(){
+  const box=$('viewRefills'); box.textContent='';
+  box.append(sectionTitle('Refill requests',state.requests.length?state.requests.length+' total':''));
+  if(!state.requests.length){ box.append(el('div','empty','No refill requests yet. Ask Med-Assist, or scan a pill bottle.')); return; }
+  state.requests.forEach(r=>{
+    const m=medById(r.medId); const c=el('div','card');
+    const top=el('div','top'); const nm=el('div','name',m.name); nm.append(el('small',null,m.strength)); top.append(nm);
+    top.append(el('span','tag '+(r.status==='ready'?'ok':r.status==='picked'?'plain':'warn'),E.STATUS[r.status])); c.append(top);
+    const idx=STEP_IDX[r.status]; const st=el('div','steps');
+    ['Requested','Filling','Ready','Picked up'].forEach((s,i)=>st.append(el('span',i<idx||(i===idx&&r.status==='picked')?'done':i===idx?'done now':'',s)));
+    c.append(st);
+    c.append(el('div','sig',(r.kind==='renewal'?'Renewal':'Refill')+' · '+(r.source.type==='scan'?'bottle scan':r.source.type==='voice'?'voice':'typed')+' · '+fmtStamp(r.created)));
+    box.append(c);
+  });
+}
+
+/* ---------- pharmacist console ---------- */
+function renderConsole(){
+  const p=pharm(); $('cStore').textContent=p.name+' · '+p.store; $('cUser').textContent=E.PHARMACIST.name+' · Pharmacist on duty';
+  const pc=$('patientCard'); pc.textContent='';
+  [['Patient',E.PATIENT.name],['Date of birth',E.PATIENT.dob],['Mobile',E.PATIENT.phone],['Allergy on file',E.PATIENT.allergy||'None on file'],['Prescriber',E.PATIENT.prescriber],['Account','Linked through Med-Assist']].forEach(([k,v])=>{
+    const d=el('div'); d.append(el('span','eyebrow',k),el('b',null,v)); pc.append(d);
+  });
+  const q=$('queue'); q.textContent='';
+  const open=state.requests.filter(r=>r.status!=='picked').length;
+  $('queueCount').textContent=open+' open';
+  if(!state.requests.length) q.append(el('div','empty','No requests yet.'));
+  state.requests.forEach(r=>{
+    const m=medById(r.medId);
+    const hasThumb=r.source.type==='scan'&&r.source.img;
+    const card=el('div','req'+(r.status==='new'?' new':'')+(hasThumb?'':' nothumb'));
+    if(hasThumb){ const th=el('div','thumb'); const im=el('img'); im.src=r.source.img; im.alt='Bottle photo from patient'; th.append(im); card.append(th); }
+    const l1=el('div','l1'); l1.append(el('span','nm',E.medLabel(m)));
+    const tags=el('div','tags'); tags.append(el('span','tag '+(r.kind==='renewal'?'warn':''),r.kind==='renewal'?'Renewal needed':'Refill'));
+    if(r.source.type==='scan') tags.append(el('span','tag ok','Photo-matched'));
+    if(r.source.type==='voice') tags.append(el('span','tag plain','Voice'));
+    l1.append(tags); card.append(l1);
+    card.append(el('div','l2','Rx '+m.rx+' · Qty '+m.qty+' · '+E.plural(m.refills,'refill')+' left · '+fmtStamp(r.created)));
+    if(r.source.type==='scan') card.append(el('div','quote','Label matched by '+r.source.via.toLowerCase()+(r.source.note?'. '+r.source.note:'.')));
+    else if(r.source.quote) card.append(el('div','quote','Patient said: “'+r.source.quote+'”'));
+    const l4=el('div','l4'); l4.append(el('span','stt',E.STATUS[r.status]));
+    const step=NEXT[r.kind][r.status];
+    if(step){ const b=el('button','small-btn',step[0]); b.type='button'; b.addEventListener('click',()=>advance(r.id)); l4.append(b); }
+    card.append(l4); q.append(card);
+  });
+  const qs=$('questions'); qs.textContent='';
+  if(!state.questions.length) qs.append(el('div','empty','No questions. When the assistant cannot answer, the patient can send the question here.'));
+  state.questions.forEach(x=>{
+    const card=el('div','req nothumb'+(x.state==='open'?' new':''));
+    const l1=el('div','l1'); l1.append(el('span','nm','Question from '+E.PATIENT.first)); l1.append(el('span','tag '+(x.state==='open'?'warn':'ok'),x.state==='open'?'Needs answer':'Answered'));
+    card.append(l1,el('div','quote','“'+x.text+'”'),el('div','l2',fmtStamp(x.created)));
+    if(x.state==='open'){
+      const f=el('form','reply'); f.autocomplete='off';
+      const ta=document.createElement('textarea'); ta.id='reply'+x.id; ta.rows=3; ta.required=true;
+      ta.placeholder='Type your answer to '+E.PATIENT.first+'…'; ta.setAttribute('aria-label','Your answer to '+E.PATIENT.first); ta.value=state.drafts[x.id]||'';
+      ta.addEventListener('input',()=>{state.drafts[x.id]=ta.value; saveSoon();});
+      const row=el('div','l4'); row.append(el('span','l2','Appears in '+E.PATIENT.first+'’s chat'));
+      const w=el('div','tags');
+      const smp=el('button','small-btn ghost','Insert sample reply'); smp.type='button'; smp.addEventListener('click',()=>{ta.value=sampleReply(); state.drafts[x.id]=ta.value; saveSoon(); ta.focus();});
+      const send=el('button','small-btn','Send answer'); send.type='submit'; w.append(smp,send); row.append(w);
+      f.append(ta,row);
+      f.addEventListener('submit',e=>{e.preventDefault(); const v=ta.value.trim(); if(v) sendAnswer(x.id,v);});
+      card.append(f);
+    }else{
+      card.append(el('div','quote answer',E.PHARMACIST.name+' replied: '+x.answer),el('div','l2','Sent '+fmtStamp(x.answeredAt)));
+    }
+    qs.append(card);
+  });
+  const tb=$('profile'); tb.textContent='';
+  const thead=el('thead'); const hr=el('tr'); ['Medication','Directions','Refills','Last fill','Status'].forEach((h,i)=>hr.append(el('th',i===2?'num':'',h))); thead.append(hr); tb.append(thead);
+  const tbody=el('tbody');
+  state.meds.forEach(m=>{
+    const tr=el('tr',m.status==='active'?'':'old');
+    tr.append(el('td',null,E.medLabel(m)),el('td',null,m.sig),el('td','num',String(m.refills)),el('td',null,E.fmtDate(m.lastFill)),
+      el('td',null,m.status==='active'?'Active':'Discontinued '+E.fmtDate(m.changedOn)+' · replaced by '+E.medLabel(medById(m.replacedBy))));
+    tbody.append(tr);
+  });
+  tb.append(tbody);
+  save();
+}
+function field(id,label,value,opts){
+  const f=el('div','field'); const l=el('label',null,label); l.htmlFor=id; const i=document.createElement('input');
+  i.id=id; i.type=(opts&&opts.type)||'text'; i.value=value; if(opts&&opts.readonly) i.readOnly=true; if(opts&&opts.autocomplete) i.autocomplete=opts.autocomplete; f.append(l,i); return f;
+}
+function toggleRow(id,label,checked,onChange){
+  const r=el('label','toggle'); r.htmlFor=id; r.append(el('span',null,label));
+  const c=document.createElement('input'); c.type='checkbox'; c.id=id; c.checked=checked; c.addEventListener('change',()=>onChange(c.checked)); r.append(c); return r;
+}
+function initials(n){ return n.trim().split(/\s+/).slice(0,2).map(w=>w.charAt(0).toUpperCase()).join('')||'?'; }
+function renderProfile(){
+  const box=$('viewProfile'); box.textContent=''; const P=E.PATIENT; const ph=pharm();
+  const me=el('div','me'); me.append(el('div','avatar',initials(P.name)));
+  const t=el('div'); t.append(el('h2',null,P.name),el('p',null,'Member of '+ph.name+' · demo account')); me.append(t); box.append(me);
+
+  const form=el('form','card'); form.autocomplete='off';
+  form.append(el('h3',null,'Your details'));
+  form.append(field('pfName','Full name',P.name),field('pfDob','Date of birth',P.dob),field('pfPhone','Mobile number',P.phone,{type:'tel'}),field('pfAllergy','Allergies',P.allergy,{}));
+  form.append(field('pfDoc','Prescriber',P.prescriber,{readonly:true}));
+  const saveBtn=el('button','act primary','Save changes'); saveBtn.type='submit'; saveBtn.style.justifySelf='start'; form.append(saveBtn);
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const name=$('pfName').value.trim(); if(!name){ toast('Enter your name to save.'); return; }
+    P.name=name; P.first=name.split(/\s+/)[0]; P.dob=$('pfDob').value.trim(); P.phone=$('pfPhone').value.trim(); P.allergy=$('pfAllergy').value.trim();
+    $('acct').textContent=P.name; renderAll(); renderProfile(); toast('Profile saved. Your pharmacist can see the update.');
+  });
+  box.append(form);
+
+  const pc=el('div','card'); pc.append(el('h3',null,'Linked pharmacy'));
+  const kv=el('dl','kv2'); [['Pharmacy',ph.name],['Pharmacist',E.PHARMACIST.name],['Location',ph.store],['Phone',ph.phone],['Status','Connected']].forEach(([k,v])=>kv.append(el('dt',null,k),el('dd',null,v)));
+  pc.append(kv,el('p','note','Switch pharmacies from the menu at the top of the screen.')); box.append(pc);
+
+  const pr=el('div','card'); pr.append(el('h3',null,'Preferences'));
+  pr.append(toggleRow('pfSpeak','Speak replies out loud',!state.muted,v=>setMuted(!v)));
+  pr.append(toggleRow('pfNotify','Alert me when a refill status changes',state.notify,v=>{state.notify=v; save();}));
+  box.append(pr);
+
+  const sh=el('div','card'); sh.append(el('h3',null,'What your pharmacist can see'));
+  const ul=el('ul','plist'); ['Your medication list and changes','Refill and renewal requests','Bottle photos you scan and send','Questions you send from the assistant'].forEach(s=>ul.append(el('li',null,s))); sh.append(ul);
+  box.append(sh);
+}
+function renderAll(){ renderMeds(); renderRefills(); renderConsole(); }
+
+/* ---------- bottle scan ---------- */
+function bottleSVG(m){
+  const L=E.labelLines(m,pharm().name,startedAt);
+  const t=(y,s,txt,w)=>'<text x="46" y="'+y+'" font-family="IBM Plex Mono,Menlo,monospace" font-size="'+s+'" '+(w?'font-weight="700" ':'')+'fill="#1B1B18">'+txt+'</text>';
+  return '<svg viewBox="0 0 160 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pill bottle label for '+E.medLabel(m)+'">'+
+    '<rect x="40" y="4" width="80" height="30" rx="6" fill="#F3F1EA"/><rect x="40" y="26" width="80" height="8" fill="#DCD8CC"/>'+
+    '<rect x="32" y="32" width="96" height="194" rx="14" fill="#C2680C"/><rect x="38" y="40" width="10" height="176" rx="5" fill="#E08A2E" opacity=".55"/>'+
+    '<rect x="42" y="68" width="76" height="144" rx="3" fill="#FFFDF7"/>'+
+    t(79,5.2,L.pharm,true)+t(88,4.8,L.patient)+
+    t(106,L.drug.length>11?7.6:8.6,L.drug,true)+t(116,8.6,L.strength,true)+
+    t(130,4.4,L.sig[0])+t(137,4.4,L.sig[1])+t(144,4.4,L.sig[2])+
+    t(162,4.8,L.rx)+t(171,4.8,L.qty)+t(180,4.8,L.refills)+t(196,4.4,L.date)+'</svg>';
+}
+const svgUri=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+let stream=null;
+function stopCamera(){ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
+function openSheet(){ $('sheet').hidden=false; sheetChoose(); }
+function closeSheet(){ state.scanToken++; stopCamera(); $('sheet').hidden=true; }
+function setSheet(title,node){ $('sheetTitle').textContent=title; const b=$('sheetBody'); b.textContent=''; b.append(node); $('sheetCard').scrollTop=0; }
+
+function sheetChoose(){
+  stopCamera();
+  const w=el('div'); w.style.display='grid'; w.style.gap='12px';
+  const row=el('div','btn-row');
+  const cam=el('button','btn primary','Use camera'); cam.type='button'; cam.addEventListener('click',openCamera);
+  const up=el('button','btn','Upload photo'); up.type='button'; up.addEventListener('click',()=>$('fileIn').click());
+  row.append(cam,up); w.append(row);
+  w.append(el('div','eyebrow','Or try a sample bottle'));
+  const grid=el('div','samples');
+  ['lisi','metf','ator10'].forEach(id=>{
+    const m=medById(id); const b=el('button','sample'); b.type='button'; b.innerHTML=bottleSVG(m);
+    b.append(el('span',null,E.medLabel(m))); b.addEventListener('click',()=>scanSample(m)); grid.append(b);
+  });
+  w.append(grid,el('p','note','Photos are read on this device and matched to the linked account. Sample bottles use made-up labels.'));
+  setSheet('Scan a pill bottle',w);
+}
+async function openCamera(){
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}); }
+  catch(e){ toast('Camera is blocked or not available. Upload a photo or pick a sample bottle.'); return; }
+  const w=el('div'); w.style.display='grid'; w.style.gap='10px';
+  const pv=el('div','preview'); const v=document.createElement('video'); v.setAttribute('playsinline',''); v.muted=true; v.srcObject=stream; v.play().catch(()=>{}); pv.append(v);
+  w.append(pv,el('p','note','Hold the bottle so the label fills the frame and is well lit.'));
+  const row=el('div','btn-row');
+  const cap=el('button','btn primary','Capture'); cap.type='button';
+  cap.addEventListener('click',()=>{
+    const c=document.createElement('canvas'); c.width=v.videoWidth||1280; c.height=v.videoHeight||720; c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    const url=c.toDataURL('image/jpeg',0.9); stopCamera(); scanPhoto(url);
+  });
+  const back=el('button','btn','Back'); back.type='button'; back.addEventListener('click',sheetChoose);
+  row.append(cap,back); w.append(row); setSheet('Point at the label',w);
+}
+function fileToDataUrl(file){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file); const img=new Image();
+    img.onload=()=>{ const s=Math.min(1,1600/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg',0.9)); };
+    img.onerror=()=>{URL.revokeObjectURL(url); rej(new Error('bad image'));};
+    img.src=url;
+  });
+}
+function makeThumb(url){
+  return new Promise((res,rej)=>{
+    const i=new Image();
+    i.onload=()=>{ const s=Math.min(1,360/Math.max(i.width,i.height)); const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(i.width*s)); c.height=Math.max(1,Math.round(i.height*s)); c.getContext('2d').drawImage(i,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',0.7)); };
+    i.onerror=rej; i.src=url;
+  });
+}
+function sheetScanning(node,statusText){
+  const w=el('div'); w.style.display='grid'; w.style.gap='10px';
+  const pv=el('div','preview'); pv.append(node,el('div','scanline')); const st=el('div','status',statusText); st.id='scanStatus';
+  const cancel=el('button','btn','Cancel'); cancel.type='button'; cancel.addEventListener('click',()=>{state.scanToken++;sheetChoose();});
+  w.append(pv,st,cancel); setSheet('Reading the label',w);
+}
+const setStatus=s=>{const n=$('scanStatus'); if(n) n.textContent=s;};
+async function scanSample(m){
+  const tok=++state.scanToken;
+  const holder=el('div'); holder.innerHTML=bottleSVG(m); holder.style.padding='10px';
+  sheetScanning(holder,'Reading label…');
+  await sleep(1500); if(tok!==state.scanToken) return;
+  finishScan(E.labelText(m,pharm().name,startedAt),{img:svgUri(bottleSVG(m)),sample:true});
+}
+let tessPromise=null;
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  if(!tessPromise) tessPromise=new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>{tessPromise=null;rej(new Error('offline'));}; document.head.append(s);
+  });
+  return tessPromise;
+}
+async function scanPhoto(dataUrl){
+  const tok=++state.scanToken;
+  const img=new Image(); img.src=dataUrl; img.alt='Your photo';
+  sheetScanning(img,'Loading the text reader…');
+  try{
+    await loadTesseract(); if(tok!==state.scanToken) return;
+    const res=await window.Tesseract.recognize(dataUrl,'eng',{logger:m=>{ if(tok!==state.scanToken) return; if(m.status==='recognizing text') setStatus('Reading label… '+Math.round(m.progress*100)+'%'); else setStatus('Preparing…'); }});
+    if(tok!==state.scanToken) return;
+    finishScan(res.data.text||'',{img:dataUrl,sample:false});
+  }catch(e){
+    if(tok!==state.scanToken) return;
+    sheetError('The photo reader needs an internet connection. Try a sample bottle instead.');
+  }
+}
+function sheetError(msg){
+  const w=el('div'); w.style.display='grid'; w.style.gap='10px';
+  w.append(el('p',null,msg));
+  const b=el('button','btn primary','Back'); b.type='button'; b.addEventListener('click',sheetChoose); w.append(b);
+  setSheet('Something went wrong',w);
+}
+function finishScan(text,meta){
+  const hit=E.matchLabel(text,state.meds);
+  const w=el('div','found');
+  const pv=el('div','preview'); const im=el('img'); im.src=meta.img; im.alt='Scanned label'; pv.append(im); w.append(pv);
+  if(!hit){
+    w.append(el('div','big','I could not match this label'),el('p',null,'I did not find a medication from your account in the photo. Try again with better light, or send it to your pharmacist.'));
+    const r=el('div','btn-row'); const a=el('button','btn primary','Try again'); a.type='button'; a.addEventListener('click',sheetChoose);
+    const b=el('button','btn','Ask pharmacist'); b.type='button'; b.addEventListener('click',()=>{closeSheet();setTab('assistant');askPharmacist('Patient scanned a bottle that Med-Assist could not match.',false);});
+    r.append(a,b); w.append(r); setSheet('No match',w); return;
+  }
+  const m=hit.med;
+  const target=m.status==='active'?m:medById(m.replacedBy);
+  const kind=target.refills>0?'refill':'renewal';
+  const src={type:'scan',img:meta.img,via:hit.via,note:m.status!=='active'?'Patient scanned an out-of-date bottle ('+E.medLabel(m)+'); request is for the current prescription.':''};
+  if(!meta.sample) makeThumb(meta.img).then(t=>{src.img=t;}).catch(()=>{});
+  if(m.status!=='active'){
+    w.append(el('div','tag warn','Out of date bottle'));
+    w.append(el('div','big',E.medLabel(m)),el('p',null,'This bottle is out of date. '+E.PATIENT.prescriber+' replaced it with '+E.medLabel(target)+' on '+E.fmtDate(m.changedOn)+'. If you are unsure what to do with it, ask your pharmacist.'));
+  }else{
+    w.append(el('div','tag ok','Match · '+hit.via.toLowerCase()));
+    w.append(el('div','big',E.medLabel(m)));
+  }
+  if(m.status!=='active') w.append(el('div','eyebrow','Current prescription: '+E.medLabel(target)));
+  const kv=el('dl','kv');
+  [['Rx number',target.rx],['Directions',target.sig],['Refills left',String(target.refills)]].forEach(([k,v])=>{kv.append(el('dt',null,k),el('dd',null,v));});
+  w.append(kv);
+  if(target.refills===0) w.append(el('p','note','No refills left. A renewal request goes to your pharmacist, who will contact '+E.PATIENT.prescriber+'.'));
+  const open=state.requests.find(r=>r.medId===target.id&&r.status!=='picked');
+  const r=el('div','btn-row');
+  if(open){
+    w.append(el('p',null,'You already have an open request for this medication: '+E.STATUS[open.status].toLowerCase()+'.'));
+    const ok=el('button','btn primary','Done'); ok.type='button'; ok.addEventListener('click',closeSheet); r.append(ok);
+  }else{
+    const go=el('button','btn primary',kind==='renewal'?'Request renewal':'Request refill'+(m.status!=='active'?' of '+target.strength:''));
+    go.type='button'; go.addEventListener('click',()=>{
+      closeSheet(); setTab('assistant');
+      createRequest(target,kind,src);
+      const s='Done. I matched the bottle to '+E.medLabel(target)+' and sent a '+kind+' request to '+pharm().name+'. Your pharmacist can see the photo.';
+      addMsg('bot',{text:s}); speak('Done. I matched the bottle and sent the request.');
+    });
+    const no=el('button','btn','Not right'); no.type='button'; no.addEventListener('click',sheetChoose);
+    r.append(go,no);
+  }
+  w.append(r); setSheet(m.status!=='active'?'Check this bottle':'Found it',w);
+}
+
+/* ---------- voice in ---------- */
+function setupVoice(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const mic=$('micBtn'); const input=$('msg');
+  if(!SR){ mic.disabled=true; mic.title='Voice input works in Chrome or Edge'; $('hint').textContent='Voice input needs Chrome or Edge. You can still type.'; return; }
+  const rec=new SR(); rec.lang='en-US'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
+  let listening=false, finalText='';
+  rec.onstart=()=>{listening=true; mic.classList.add('on'); mic.setAttribute('aria-label','Stop listening'); input.placeholder='Listening…';};
+  rec.onresult=e=>{ let interim='',fin=''; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) fin+=r[0].transcript; else interim+=r[0].transcript; } input.value=fin||interim; if(fin) finalText=fin; };
+  rec.onend=()=>{ listening=false; mic.classList.remove('on'); mic.setAttribute('aria-label','Talk to Med-Assist'); input.placeholder='Ask about your meds'; const t=finalText; finalText=''; if(t){ input.value=''; handleUser(t,'voice'); } };
+  rec.onerror=e=>{
+    if(e.error==='not-allowed'||e.error==='service-not-allowed') toast('Microphone is blocked. Allow it in the address bar, or type instead.');
+    else if(e.error==='no-speech') toast('I did not hear anything. Tap the mic and try again.');
+    else if(e.error==='network') toast('Voice needs an internet connection. You can type instead.');
+    else if(e.error!=='aborted') toast('Voice input stopped. You can type instead.');
+  };
+  mic.addEventListener('click',()=>{
+    if(listening){ rec.stop(); return; }
+    try{ if('speechSynthesis' in window) speechSynthesis.cancel(); finalText=''; input.value=''; rec.start(); }catch(err){ toast('Voice input is not ready. Try again.'); }
+  });
+}
+
+/* ---------- setup ---------- */
+function greet(){
+  state.chat=[]; $('log').textContent='';
+  addMsg('bot',{text:'Hi '+E.PATIENT.first+'. I am linked to your '+pharm().name+' account. Ask what to take today, check for medication changes, or request a refill. You can also scan a pill bottle.'});
+}
+function setupChips(){
+  const c=$('chips'); c.textContent='';
+  ['What do I take today?','Any medication changes?','I need a refill','Can I take ibuprofen with these?'].forEach(s=>{
+    const b=el('button',null,s); b.type='button'; b.addEventListener('click',()=>handleUser(s.startsWith('What')||s.startsWith('Any')?'Hey Med-Assist, '+s.charAt(0).toLowerCase()+s.slice(1):s,'chip')); c.append(b);
+  });
+}
+function resetDemo(){ if('speechSynthesis' in window) speechSynthesis.cancel(); closeSheet(); Object.assign(E.PATIENT,PATIENT_DEFAULT); $('acct').textContent=E.PATIENT.name; state.pharmacyId='heb'; $('pharmSel').value='heb'; state.notify=true; setMuted(false); seed(); greet(); renderAll(); renderProfile(); setTab('assistant'); $('refillDot').hidden=true; }
+
+$('composer').addEventListener('submit',e=>{e.preventDefault(); const i=$('msg'); const v=i.value; i.value=''; handleUser(v,'text');});
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('scanBtn').addEventListener('click',openSheet);
+$('sheetClose').addEventListener('click',closeSheet);
+$('sheet').addEventListener('click',e=>{ if(e.target===$('sheet')) closeSheet(); });
+$('resetBtn').addEventListener('click',resetDemo);
+$('pharmSel').addEventListener('change',e=>{ state.pharmacyId=e.target.value; renderAll(); renderProfile(); toast('Linked to '+pharm().name); });
+function setMuted(v){ state.muted=v; const b=$('muteBtn'); b.setAttribute('aria-pressed',String(v)); b.title=v?'Spoken replies off':'Spoken replies on'; $('muteWave').style.display=v?'none':''; if(v&&'speechSynthesis' in window) speechSynthesis.cancel(); const c=$('pfSpeak'); if(c) c.checked=!v; saveSoon(); }
+$('muteBtn').addEventListener('click',()=>setMuted(!state.muted));
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('sheet').hidden) closeSheet(); });
+
+const fileIn=document.createElement('input'); fileIn.type='file'; fileIn.accept='image/*'; fileIn.setAttribute('capture','environment'); fileIn.id='fileIn'; fileIn.hidden=true; document.body.append(fileIn);
+fileIn.addEventListener('change',async()=>{ const f=fileIn.files&&fileIn.files[0]; fileIn.value=''; if(!f) return; try{ scanPhoto(await fileToDataUrl(f)); }catch(e){ sheetError('I could not open that image. Try another photo.'); } });
+
+const restored=load();
+if(!restored) seed();
+setupChips(); setupVoice();
+$('acct').textContent=E.PATIENT.name; $('pharmSel').value=state.pharmacyId; setMuted(state.muted);
+if(restored&&state.chat.length) restoreChat(); else greet();
+renderAll(); renderProfile(); setTab(state.tab);
+})();
+</script>
+</body>
+</html>
